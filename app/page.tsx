@@ -28,7 +28,19 @@ export default function Home() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(form),
       });
-      const data = await res.json();
+      let data;
+      try {
+        data = await res.json();
+      } catch {
+        setView({
+          status: "error",
+          message:
+            res.status === 504 || res.status === 408
+              ? "הבדיקה ארכה זמן רב מדי. נסו שוב."
+              : `השרת החזיר תגובה לא תקינה (${res.status}). נסו שוב בעוד רגע.`,
+        });
+        return;
+      }
 
       if (!res.ok) {
         setView({ status: "error", message: data.error ?? "אירעה שגיאה. נסו שוב." });

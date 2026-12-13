@@ -5,6 +5,9 @@ import { runLlmAnalysis } from "@/lib/llmAnalysis";
 import { aggregateReport } from "@/lib/aggregator";
 import { resolveTrack } from "@/lib/criteria";
 
+// Crawl + LLM analysis take well over the default serverless timeout.
+export const maxDuration = 300;
+
 export async function POST(req: NextRequest) {
   let body: unknown;
   try {
