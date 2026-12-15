@@ -83,3 +83,28 @@ export function adminSecretMatches(provided: string | null): boolean {
   const b = Buffer.from(expected);
   return a.length === b.length && timingSafeEqual(a, b);
 }
+
+// ---- Password reset (stateless, single-use) ----
+const RESET_MINUTES = 60;
+
+function resetSig(userId: string, expires: number, passwordHash: string): string {
+  // Bound to the current password hash, so the link stops working once the password changes.
+  return sign(`reset:${userId}.${expires}.${passwordHash.slice(-24)}`);
+}
+
+export function makeResetToken(userId: string, passwordHash: string): string {
+  const expires = Date.now() + RESET_MINUTES * 60 * 1000;
+  return `${userId}.${expires}.${resetSig(userId, expires, passwordHash)}`;
+}
+
+/** Returns the user id if the token is valid for the stored password hash, else null. */
+export function checkResetToken(token: string, passwordHash: string): string | null {
+  const parts = token.split(".");
+  if (parts.length !== 3) return null;
+  const [userId, expiresStr, sig] = parts;
+  const expires = Number(expiresStr);
+  if (!Number.isFinite(expires) || expires < Date.now()) return null;
+  const a = Buffer.from(sig);
+  const b = Buffer.from(resetSig(userId, expires, passwordHash));
+  return a.length === b.length && timingSafeEqual(a, b) ? userId : null;
+}

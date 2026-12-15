@@ -104,3 +104,30 @@ export async function sendReportEmail(to: string, report: AnalysisReport, report
     return false;
   }
 }
+
+/** Sends a password-reset link. Returns false (never throws) on failure. */
+export async function sendResetEmail(to: string, username: string, resetUrl: string): Promise<boolean> {
+  const apiKey = process.env.RESEND_API_KEY;
+  const from = process.env.EMAIL_FROM;
+  if (!apiKey || !from) return false;
+  try {
+    const res = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        from,
+        to,
+        subject: "איפוס סיסמה - AI Visibility Score",
+        html:
+          `<div dir="rtl" style="direction:rtl;text-align:right;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.7;color:#1e293b;">` +
+          `<p>התקבלה בקשה לאיפוס הסיסמה של המשתמש <strong dir="ltr">${esc(username)}</strong>.</p>` +
+          `<p><a href="${esc(resetUrl)}" style="display:inline-block;background:#4f46e5;color:#fff;padding:10px 20px;border-radius:8px;text-decoration:none;font-weight:bold;">לבחירת סיסמה חדשה</a></p>` +
+          `<p style="color:#64748b;font-size:13px;">הקישור תקף לשעה אחת ולשימוש חד-פעמי. אם לא ביקשתם איפוס, אפשר להתעלם מהמייל.</p></div>`,
+      }),
+      signal: AbortSignal.timeout(15_000),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}

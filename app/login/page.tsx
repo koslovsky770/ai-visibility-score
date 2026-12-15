@@ -66,6 +66,7 @@ export default function LoginPage() {
         >
           {busy ? "מתחברים..." : "כניסה"}
         </button>
+        <p className="text-center text-sm"><a href="/forgot" className="font-medium text-indigo-600 hover:text-indigo-800">שכחתי סיסמה</a></p>
         <p className="text-center text-xs text-slate-400">
           אין לכם פרטי כניסה? הם נשלחים אחרי הרכישה. לעזרה: וואטסאפ לתמיכה 054-7261633
         </p>
