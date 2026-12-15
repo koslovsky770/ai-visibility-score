@@ -8,6 +8,8 @@ import { CATEGORY_INFO, criteriaForTrack, type ResolvedTrack } from "./criteria"
 // sliders), so it gets a bigger excerpt than inner pages.
 const HOME_TEXT_CHARS = 9000;
 const MAX_PAGE_TEXT_CHARS = 3500;
+// Keeps the prompt (and the cost per check) bounded on very large sites.
+const TOTAL_INNER_TEXT_BUDGET = 90_000;
 
 const StatusEnum = z.enum(["ok", "partial", "missing", "not_applicable", "not_checkable"]);
 
@@ -28,6 +30,8 @@ const LLMOutputSchema = z.object({
 });
 
 function condenseSnapshotForPrompt(snapshot: SiteSnapshot) {
+  const innerCount = Math.max(snapshot.pages.length - 1, 1);
+  const innerChars = Math.min(MAX_PAGE_TEXT_CHARS, Math.floor(TOTAL_INNER_TEXT_BUDGET / innerCount));
   return {
     business: snapshot.business,
     crawlWarnings: snapshot.crawlWarnings,
@@ -42,7 +46,7 @@ function condenseSnapshotForPrompt(snapshot: SiteSnapshot) {
         h2: p.h2.slice(0, 10),
         h3: p.h3.slice(0, 10),
         wordCount: p.wordCount,
-        bodyTextExcerpt: p.bodyText.slice(0, p.role === "home" ? HOME_TEXT_CHARS : MAX_PAGE_TEXT_CHARS),
+        bodyTextExcerpt: p.bodyText.slice(0, p.role === "home" ? HOME_TEXT_CHARS : innerChars),
         schemaTypesFound: p.jsonLd
           .map((b) => (b as Record<string, unknown>)?.["@type"])
           .filter(Boolean),
@@ -52,7 +56,7 @@ function condenseSnapshotForPrompt(snapshot: SiteSnapshot) {
 
 const SYSTEM_PROMPT = `אתה מנתח מוכנות אתרים עסקיים למנועי חיפוש ומנועי AI, במסגרת כלי בשם "AI Visibility Score".
 
-תפקידך: לקבל תמצית מובנית של תוכן שנסרק מאתר עסקי (עד 20 עמודים - סריקה מעמיקה של האתר כולו), ולדרג רשימת קריטריונים נתונה בהתאם למה שבאמת מופיע בתוכן שסופק.
+תפקידך: לקבל תמצית מובנית של תוכן שנסרק מאתר עסקי (עד 40 עמודים - סריקה מעמיקה של האתר כולו), ולדרג רשימת קריטריונים נתונה בהתאם למה שבאמת מופיע בתוכן שסופק.
 
 כללים מחייבים:
 1. התבסס אך ורק על התוכן שסופק לך. אל תמציא מידע, ואל תניח הנחות על מה שקיים באתר מעבר למה שכתוב בתמצית.

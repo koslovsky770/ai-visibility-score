@@ -5,7 +5,7 @@ import { discoverCandidatePages, type DiscoveredLink } from "./pageDiscovery";
 const USER_AGENT = "AIVisibilityScoreBot/0.1 (+MVP site-readiness checker)";
 const FETCH_TIMEOUT_MS = 10_000;
 // Paid product: a deep scan of the whole site, not just a handful of pages.
-const MAX_PAGES = 20;
+const MAX_PAGES = 40;
 const FETCH_CONCURRENCY = 6;
 const MAX_HTML_CHARS = 2_000_000;
 
