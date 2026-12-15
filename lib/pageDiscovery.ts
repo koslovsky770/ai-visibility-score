@@ -23,10 +23,18 @@ export interface DiscoveredLink {
   text: string;
 }
 
+function decodeUrl(url: string): string {
+  try {
+    return decodeURIComponent(url);
+  } catch {
+    return url;
+  }
+}
+
 function isBoilerplate(link: DiscoveredLink): boolean {
   let pathname = "";
   try {
-    pathname = new URL(link.url).pathname.toLowerCase();
+    pathname = decodeUrl(new URL(link.url).pathname).toLowerCase();
   } catch {
     pathname = link.url.toLowerCase();
   }
@@ -34,7 +42,7 @@ function isBoilerplate(link: DiscoveredLink): boolean {
 }
 
 function matchesKeywords(link: DiscoveredLink, keywords: string[]): boolean {
-  const haystack = `${link.text} ${link.url}`.toLowerCase();
+  const haystack = `${link.text} ${decodeUrl(link.url)}`.toLowerCase();
   return keywords.some((k) => haystack.includes(k.toLowerCase()));
 }
 
@@ -53,13 +61,38 @@ function classify(link: DiscoveredLink): PageRole | null {
  * posts. Falls back to sitemap URLs when nav links don't surface enough
  * candidates.
  */
+const SKIP_EXTENSIONS = /\.(pdf|jpe?g|png|gif|webp|svg|ico|zip|rar|docx?|xlsx?|pptx?|mp[34]|mov|avi|css|js|xml|json|txt)$/i;
+const SKIP_PATHS = /\/(cdn-cgi|wp-json|wp-admin|wp-login|wp-content|feed|cart|checkout|my-account|account|login|register|tag|author|page\/\d+)(\/|$)/i;
+
+/** Same page regardless of www, trailing slash, hash or tracking query. */
+function pageKey(url: string): string | null {
+  try {
+    const u = new URL(url);
+    if (!/^https?:$/.test(u.protocol)) return null;
+    return `${u.hostname.replace(/^www\./i, "").toLowerCase()}${u.pathname.replace(/\/+$/, "") || ""}`;
+  } catch {
+    return null;
+  }
+}
+
+function isContentPage(url: string): boolean {
+  try {
+    const u = new URL(url);
+    if (u.search) return false;
+    return !SKIP_EXTENSIONS.test(u.pathname) && !SKIP_PATHS.test(u.pathname);
+  } catch {
+    return false;
+  }
+}
+
 export function discoverCandidatePages(
   navLinks: DiscoveredLink[],
   sitemapUrls: string[],
   homeUrl: string,
   limit: number,
 ): { url: string; role: PageRole }[] {
-  const seen = new Set<string>([homeUrl]);
+  const seen = new Set<string>([pageKey(homeUrl) ?? homeUrl]);
+  const others: string[] = [];
   const buckets: Record<Exclude<PageRole, "home" | "other">, string[]> = {
     about: [],
     contact: [],
@@ -73,12 +106,16 @@ export function discoverCandidatePages(
   ];
 
   for (const link of allLinks) {
-    if (seen.has(link.url)) continue;
+    const key = pageKey(link.url);
+    if (!key || seen.has(key)) continue;
+    if (!isContentPage(link.url) || isBoilerplate(link)) continue;
+    seen.add(key);
     const role = classify(link);
-    if (!role || role === "home" || role === "other") continue;
-    if (buckets[role].includes(link.url)) continue;
+    if (!role || role === "home" || role === "other") {
+      others.push(link.url);
+      continue;
+    }
     buckets[role].push(link.url);
-    seen.add(link.url);
   }
 
   const result: { url: string; role: PageRole }[] = [];
@@ -91,8 +128,14 @@ export function discoverCandidatePages(
 
   take("about", 1);
   take("contact", 1);
-  take("service", 4);
-  take("blog", 3);
+  take("service", 12);
+  take("blog", 4);
+  // Whatever else the site links to - a deep scan covers every page, not just
+  // the ones whose menu text happens to contain a known keyword.
+  for (const url of others) {
+    if (result.length >= limit - 1) break;
+    result.push({ url, role: "other" });
+  }
 
   return result.slice(0, limit - 1);
 }

@@ -4,7 +4,10 @@ import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import type { SiteSnapshot, CriterionResult, TopAction } from "./types";
 import { CATEGORY_INFO, criteriaForTrack, type ResolvedTrack } from "./criteria";
 
-const MAX_PAGE_TEXT_CHARS = 2500;
+// The homepage carries the most content (and mid-page sections such as step
+// sliders), so it gets a bigger excerpt than inner pages.
+const HOME_TEXT_CHARS = 9000;
+const MAX_PAGE_TEXT_CHARS = 3500;
 
 const StatusEnum = z.enum(["ok", "partial", "missing", "not_applicable", "not_checkable"]);
 
@@ -39,7 +42,7 @@ function condenseSnapshotForPrompt(snapshot: SiteSnapshot) {
         h2: p.h2.slice(0, 10),
         h3: p.h3.slice(0, 10),
         wordCount: p.wordCount,
-        bodyTextExcerpt: p.bodyText.slice(0, MAX_PAGE_TEXT_CHARS),
+        bodyTextExcerpt: p.bodyText.slice(0, p.role === "home" ? HOME_TEXT_CHARS : MAX_PAGE_TEXT_CHARS),
         schemaTypesFound: p.jsonLd
           .map((b) => (b as Record<string, unknown>)?.["@type"])
           .filter(Boolean),
@@ -49,7 +52,7 @@ function condenseSnapshotForPrompt(snapshot: SiteSnapshot) {
 
 const SYSTEM_PROMPT = `אתה מנתח מוכנות אתרים עסקיים למנועי חיפוש ומנועי AI, במסגרת כלי בשם "AI Visibility Score".
 
-תפקידך: לקבל תמצית מובנית של תוכן שנסרק מאתר עסקי (עד 10 עמודים), ולדרג רשימת קריטריונים נתונה בהתאם למה שבאמת מופיע בתוכן שסופק.
+תפקידך: לקבל תמצית מובנית של תוכן שנסרק מאתר עסקי (עד 20 עמודים - סריקה מעמיקה של האתר כולו), ולדרג רשימת קריטריונים נתונה בהתאם למה שבאמת מופיע בתוכן שסופק.
 
 כללים מחייבים:
 1. התבסס אך ורק על התוכן שסופק לך. אל תמציא מידע, ואל תניח הנחות על מה שקיים באתר מעבר למה שכתוב בתמצית.
@@ -59,7 +62,11 @@ const SYSTEM_PROMPT = `אתה מנתח מוכנות אתרים עסקיים למ
 5. לעולם אל תעריך או תרמוז האם ChatGPT, Gemini או כל מנוע AI אחר "אוהב" את האתר, ולעולם אל תבטיח הופעה בתשובות של מנועי AI. אתה מעריך מוכנות ובהירות דיגיטלית בלבד, לפי הקריטריונים הנתונים.
 6. explanation לכל קריטריון: משפט אחד קצר וברור בעברית, המנוסח לבעל עסק שאינו איש טכנולוגיה, ומתייחס לתוכן הספציפי שנמצא (או לא נמצא) באתר.
 7. topActions: בדיוק 5 פעולות, מדורגות לפי שילוב של השפעה על הציון, קלות ביצוע, וחשיבות להבנת העסק והתוכן. כל פעולה חייבת להיות קונקרטית ומעשית, ולהתייחס לעמוד או לתוכן ספציפי כאשר ניתן — למשל "בעמוד הבית לא ברור למי השירות מיועד. הוסיפו מתחת לכותרת הראשית משפט שמגדיר את סוג הלקוחות ואת השירות המרכזי." ולא ניסוח כללי כמו "שפרו את התוכן".
-8. החזר תוצאה עבור כל אחד ואחד מהקריטריונים ברשימה שסופקה, בדיוק לפי המזהים (id) שניתנו — לא פחות ולא יותר.`;
+8. טקסט של סליידרים, קרוסלות, טאבים ואקורדיונים (למשל שלבי עבודה בסליידר נע) נמצא בתוך טקסט העמוד כרגיל. לפני שאתה קובע שמשהו חסר, חפש אותו בטקסט של כל העמודים שסופקו - כולל אמצע העמוד - ורק אם באמת אינו מופיע בשום מקום קבע שחסר.
+9. המלץ או קבע "חסר" לגבי עמוד מסוים רק אם התוכן של אותו עמוד סופק לך. אם עמוד מסוים לא נסרק, אל תטען מה יש או אין בו.
+10. אל תמליץ ואל תדרוש מספר עוסק, ח.פ., שם משפטי של החברה או כל מספר רישום עסקי - אלו לא נהוגים באתרי עסקים בישראל, ואין בהם צורך. אל תמליץ להוסיף קישור לפרופיל Google Business כפעולה מרכזית. רישיון מקצועי מוצג רק כשהוא נדרש בחוק לעיסוק עצמו (למשל תיווך מקרקעין, עריכת דין, רואה חשבון).
+11. הקריטריון "פרטי עסק מלאים" מתייחס לכתובת, טלפון, אימייל, ושעות פעילות כשרלוונטי - לא לפרטי רישום משפטיים.
+12. החזר תוצאה עבור כל אחד ואחד מהקריטריונים ברשימה שסופקה, בדיוק לפי המזהים (id) שניתנו — לא פחות ולא יותר.`;
 
 export async function runLlmAnalysis(
   snapshot: SiteSnapshot,
