@@ -30,14 +30,18 @@ const LLMOutputSchema = z.object({
 });
 
 function condenseSnapshotForPrompt(snapshot: SiteSnapshot) {
-  const innerCount = Math.max(snapshot.pages.length - 1, 1);
+  // Only the first FULL_READ_PAGES pages (home, about, contact, services - the
+  // order the crawler prioritized) are read in depth; later pages get a short
+  // excerpt so a 100-page site doesn't multiply the cost of a check.
+  const FULL_READ_PAGES = 40;
+  const innerCount = Math.max(Math.min(snapshot.pages.length, FULL_READ_PAGES) - 1, 1);
   const innerChars = Math.min(MAX_PAGE_TEXT_CHARS, Math.floor(TOTAL_INNER_TEXT_BUDGET / innerCount));
   return {
     business: snapshot.business,
     crawlWarnings: snapshot.crawlWarnings,
     pages: snapshot.pages
       .filter((p) => !p.fetchError)
-      .map((p) => ({
+      .map((p, idx) => ({
         url: p.url,
         role: p.role,
         title: p.title,
@@ -46,7 +50,7 @@ function condenseSnapshotForPrompt(snapshot: SiteSnapshot) {
         h2: p.h2.slice(0, 10),
         h3: p.h3.slice(0, 10),
         wordCount: p.wordCount,
-        bodyTextExcerpt: p.bodyText.slice(0, p.role === "home" ? HOME_TEXT_CHARS : innerChars),
+        bodyTextExcerpt: p.bodyText.slice(0, p.role === "home" ? HOME_TEXT_CHARS : idx < FULL_READ_PAGES ? innerChars : 500),
         schemaTypesFound: p.jsonLd
           .map((b) => (b as Record<string, unknown>)?.["@type"])
           .filter(Boolean),

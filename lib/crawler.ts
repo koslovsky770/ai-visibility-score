@@ -5,7 +5,7 @@ import { discoverCandidatePages, type DiscoveredLink } from "./pageDiscovery";
 const USER_AGENT = "AIVisibilityScoreBot/0.1 (+MVP site-readiness checker)";
 const FETCH_TIMEOUT_MS = 10_000;
 // Paid product: a deep scan of the whole site, not just a handful of pages.
-const MAX_PAGES = 40;
+const MAX_PAGES = 100;
 const FETCH_CONCURRENCY = 6;
 const MAX_HTML_CHARS = 2_000_000;
 
@@ -285,7 +285,7 @@ export async function buildSiteSnapshot(
   }
 
   const navLinks: DiscoveredLink[] = homePage.internalLinks.map((l) => ({ url: l.href, text: l.text }));
-  const candidates = discoverCandidatePages(navLinks, sitemapXml.urls, homeUrl, MAX_PAGES);
+  const { candidates, totalFound } = discoverCandidatePages(navLinks, sitemapXml.urls, homeUrl, MAX_PAGES);
 
   const disallowed = candidates.filter((c) => {
     try {
@@ -304,6 +304,9 @@ export async function buildSiteSnapshot(
   );
 
   const pages = [homePage, ...otherPages];
+  if (totalFound > pages.length) {
+    crawlWarnings.push(`נסרקו ${pages.length} עמודים מתוך ${totalFound} שזוהו באתר. העמודים החשובים נסרקו קודם, ולכן ייתכן שחלק מהפוסטים או מהעמודים המשניים לא נבדקו.`);
+  }
 
   const totalScriptBytes = pages.reduce((s, p) => s + p.scriptBytes, 0);
   const totalHtmlBytes = pages.reduce((s, p) => s + p.htmlBytes, 0);

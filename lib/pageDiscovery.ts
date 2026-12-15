@@ -90,7 +90,7 @@ export function discoverCandidatePages(
   sitemapUrls: string[],
   homeUrl: string,
   limit: number,
-): { url: string; role: PageRole }[] {
+): { candidates: { url: string; role: PageRole }[]; totalFound: number } {
   const seen = new Set<string>([pageKey(homeUrl) ?? homeUrl]);
   const others: string[] = [];
   const buckets: Record<Exclude<PageRole, "home" | "other">, string[]> = {
@@ -128,7 +128,7 @@ export function discoverCandidatePages(
 
   take("about", 1);
   take("contact", 1);
-  take("service", 12);
+  take("service", 25);
   take("blog", 4);
   // Whatever else the site links to - a deep scan covers every page, not just
   // the ones whose menu text happens to contain a known keyword.
@@ -137,5 +137,7 @@ export function discoverCandidatePages(
     result.push({ url, role: "other" });
   }
 
-  return result.slice(0, limit - 1);
+  const totalFound =
+    1 + others.length + buckets.about.length + buckets.contact.length + buckets.service.length + buckets.blog.length;
+  return { candidates: result.slice(0, limit - 1), totalFound };
 }
