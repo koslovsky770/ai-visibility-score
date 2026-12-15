@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { AnalysisReport } from "@/lib/types";
 import ScanningLoader from "@/components/ScanningLoader";
 import ScoreHeader from "@/components/ScoreHeader";
@@ -12,10 +12,39 @@ import CtaBanner from "@/components/CtaBanner";
 type ViewState =
   | { status: "form" }
   | { status: "loading" }
-  | { status: "report"; report: AnalysisReport }
+  | { status: "report"; report: AnalysisReport; emailed: boolean; email: string }
   | { status: "error"; message: string; warnings?: string[] };
 
+interface Me {
+  username: string;
+  email: string;
+  maxDomains: number;
+  maxChecks: number;
+  checksUsed: number;
+  domains: string[];
+}
+
 export default function Home() {
+  const [me, setMe] = useState<Me | null>(null);
+
+  async function loadMe() {
+    const res = await fetch("/api/me");
+    if (res.status === 401) {
+      window.location.href = "/login";
+      return;
+    }
+    if (res.ok) setMe(await res.json());
+  }
+
+  useEffect(() => {
+    void loadMe();
+  }, []);
+
+  async function logout() {
+    await fetch("/api/auth/logout", { method: "POST" });
+    window.location.href = "/login";
+  }
+
   const [view, setView] = useState<ViewState>({ status: "form" });
   const [form, setForm] = useState({ url: "", businessName: "", field: "", region: "" });
 
@@ -50,7 +79,8 @@ export default function Home() {
         setView({ status: "error", message: data.message, warnings: data.crawlWarnings });
         return;
       }
-      setView({ status: "report", report: data.report as AnalysisReport });
+      setView({ status: "report", report: data.report as AnalysisReport, emailed: !!data.emailed, email: data.email ?? "" });
+      void loadMe();
     } catch {
       setView({ status: "error", message: "אירעה שגיאת תקשורת. בדקו את החיבור ונסו שוב." });
     }
@@ -61,7 +91,29 @@ export default function Home() {
       <header className="mb-10 text-center">
         <h1 className="text-3xl sm:text-4xl font-extrabold text-slate-900">AI Visibility Score</h1>
         <p className="mt-3 text-lg text-slate-500">עד כמה האתר שלך מוכן לעידן ה-AI?</p>
+        {me && (
+          <p className="mt-3 text-sm text-slate-500">
+            מחוברים כ-<span dir="ltr">{me.username}</span> ·{" "}
+            <button type="button" onClick={logout} className="font-medium text-indigo-600 hover:text-indigo-800">
+              התנתקות
+            </button>
+          </p>
+        )}
       </header>
+
+      {me && view.status === "form" && (
+        <div className="mb-6 rounded-xl border border-indigo-100 bg-indigo-50 p-4 text-sm leading-relaxed text-indigo-900">
+          <p className="font-semibold">מה כלול במנוי שלכם</p>
+          <p className="mt-1">
+            אפשר לבדוק עד {me.maxDomains} אתרים שונים, ועד {me.maxChecks} בדיקות בסך הכול (גם בדיקה חוזרת של אותו אתר נספרת),
+            כדי שתוכלו לבדוק שוב אחרי שתתקנו. אחרי כל בדיקה הדוח המלא נשלח אליכם למייל ({me.email}), כך שיישמר אצלכם.
+          </p>
+          <p className="mt-2 font-medium">
+            נשארו לכם {Math.max(me.maxChecks - me.checksUsed, 0)} בדיקות
+            {me.domains.length > 0 && <> · אתרים שנבדקו: <span dir="ltr">{me.domains.join(", ")}</span></>}
+          </p>
+        </div>
+      )}
 
       {view.status === "form" && (
         <form
@@ -128,6 +180,13 @@ export default function Home() {
 
       {view.status === "report" && (
         <div className="space-y-8">
+          <div
+            className={`rounded-xl border p-4 text-sm ${view.emailed ? "border-emerald-200 bg-emerald-50 text-emerald-900" : "border-amber-200 bg-amber-50 text-amber-900"}`}
+          >
+            {view.emailed
+              ? `הדוח המלא נשלח אל ${view.email}. שמרו את המייל כדי לחזור אליו אחרי התיקונים.`
+              : "לא הצלחנו לשלוח את הדוח למייל. שמרו את הדף הזה (צילום מסך או הדפסה), ופנו אלינו בוואטסאפ לתמיכה: 054-7261633."}
+          </div>
           <ScoreHeader report={view.report} />
 
           {view.report.crawlWarnings.length > 0 && (
