@@ -30,7 +30,7 @@ export default function Home() {
   async function loadMe() {
     const res = await fetch("/api/me");
     if (res.status === 401) {
-      window.location.href = "/login";
+      window.location.href = `/login?next=${encodeURIComponent(window.location.pathname + window.location.search)}`;
       return;
     }
     if (res.ok) setMe(await res.json());
@@ -38,6 +38,16 @@ export default function Home() {
 
   useEffect(() => {
     void loadMe();
+    // Arriving from the "re-check" link in the report email: prefill the form.
+    const p = new URLSearchParams(window.location.search);
+    if (p.get("url")) {
+      setForm({
+        url: p.get("url") ?? "",
+        businessName: p.get("businessName") ?? "",
+        field: p.get("field") ?? "",
+        region: p.get("region") ?? "",
+      });
+    }
   }, []);
 
   async function logout() {

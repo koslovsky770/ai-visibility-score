@@ -24,7 +24,8 @@ export default function LoginPage() {
         setBusy(false);
         return;
       }
-      window.location.href = "/";
+      const next = new URLSearchParams(window.location.search).get("next");
+      window.location.href = next && next.startsWith("/") && !next.startsWith("//") ? next : "/";
     } catch {
       setError("אירעה שגיאת תקשורת. נסו שוב.");
       setBusy(false);

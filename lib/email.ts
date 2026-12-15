@@ -20,6 +20,21 @@ function criterionRow(c: EnrichedCriterionResult): string {
   );
 }
 
+/** Link back into the app with the site's details prefilled, for a re-check after fixes. */
+function recheckUrl(report: AnalysisReport, reportUrl: string | null): string | null {
+  if (!reportUrl) return null;
+  try {
+    const u = new URL("/", reportUrl);
+    u.searchParams.set("url", report.analyzedUrl);
+    u.searchParams.set("businessName", report.business.name);
+    if (report.business.field) u.searchParams.set("field", report.business.field);
+    if (report.business.region) u.searchParams.set("region", report.business.region);
+    return u.toString();
+  } catch {
+    return null;
+  }
+}
+
 /** The full report as email-safe HTML (inline styles only, RTL). */
 export function buildReportHtml(report: AnalysisReport, reportUrl: string | null): string {
   const cats = report.categories
@@ -53,6 +68,9 @@ export function buildReportHtml(report: AnalysisReport, reportUrl: string | null
     cats +
     (reportUrl
       ? `<p style="margin-top:28px;">אפשר לראות את הדוח גם כאן: <a href="${esc(reportUrl)}">${esc(reportUrl)}</a></p>`
+      : "") +
+    (recheckUrl(report, reportUrl)
+      ? `<div style="margin-top:28px;padding:14px;border:1px solid #c7d2fe;background:#eef2ff;border-radius:10px;">אם תיקנתם את ההצעות לשיפור, אתם יכולים <a href="${esc(recheckUrl(report, reportUrl)!)}" style="font-weight:bold;color:#4338ca;">ללחוץ כאן לבדיקה חוזרת</a> של האתר.</div>`
       : "") +
     `<p style="margin-top:20px;color:#64748b;font-size:13px;">שמרו את המייל הזה - הדוח המלא נמצא בו, כדי שתוכלו לשפר את האתר ולבדוק שוב.</p>` +
     `</div>`
