@@ -225,6 +225,7 @@ export default function Home() {
               : "לא הצלחנו לשלוח את הדוח למייל. שמרו את הדף הזה (צילום מסך או הדפסה), ופנו אלינו בוואטסאפ לתמיכה: 054-7261633."}
           </div>
           <ScoreHeader report={view.report} />
+          <p className="text-center text-xs text-slate-500">הניתוח מבוצע בעזרת בינה מלאכותית, ולכן בבדיקה חוזרת של אותו אתר הציון וחלק מהניסוחים עשויים להשתנות מעט, גם בלי שינוי באתר. מה שחשוב הוא הנקודות שחוזרות על עצמן.</p>
 
           {view.report.crawlWarnings.length > 0 && (
             <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">

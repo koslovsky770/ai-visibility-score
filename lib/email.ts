@@ -72,7 +72,8 @@ export function buildReportHtml(report: AnalysisReport, reportUrl: string | null
     (recheckUrl(report, reportUrl)
       ? `<div style="margin-top:28px;padding:14px;border:1px solid #c7d2fe;background:#eef2ff;border-radius:10px;">אם תיקנתם את ההצעות לשיפור, אתם יכולים <a href="${esc(recheckUrl(report, reportUrl)!)}" style="font-weight:bold;color:#4338ca;">ללחוץ כאן לבדיקה חוזרת</a> של האתר.</div>`
       : "") +
-    `<p style="margin-top:20px;color:#64748b;font-size:13px;">שמרו את המייל הזה - הדוח המלא נמצא בו, כדי שתוכלו לשפר את האתר ולבדוק שוב.</p>` +
+    `<p style="margin-top:20px;color:#64748b;font-size:13px;">הניתוח מבוצע בעזרת בינה מלאכותית, ולכן בבדיקה חוזרת של אותו אתר הציון וחלק מהניסוחים עשויים להשתנות מעט, גם בלי שינוי באתר. מה שחשוב הוא הנקודות שחוזרות על עצמן.</p>` +
+    `<p style="margin-top:10px;color:#64748b;font-size:13px;">שמרו את המייל הזה - הדוח המלא נמצא בו, כדי שתוכלו לשפר את האתר ולבדוק שוב.</p>` +
     `</div>`
   );
 }
