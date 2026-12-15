@@ -4,7 +4,25 @@ import { discoverCandidatePages, type DiscoveredLink } from "./pageDiscovery";
 
 const USER_AGENT = "AIVisibilityScoreBot/0.1 (+MVP site-readiness checker)";
 const FETCH_TIMEOUT_MS = 10_000;
-const MAX_PAGES = 10;
+// Paid product: a deep scan of the whole site, not just a handful of pages.
+const MAX_PAGES = 20;
+const FETCH_CONCURRENCY = 6;
+const MAX_HTML_CHARS = 2_000_000;
+
+const stripWww = (h: string) => h.replace(/^www\./i, "");
+
+async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
+  const results: R[] = new Array(items.length);
+  let next = 0;
+  async function worker() {
+    while (next < items.length) {
+      const i = next++;
+      results[i] = await fn(items[i]);
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  return results;
+}
 
 function normalizeUrl(input: string): string {
   let url = input.trim();
@@ -93,6 +111,13 @@ async function fetchSitemapUrls(origin: string, declaredSitemaps: string[]) {
 }
 
 async function fetchAndParsePage(url: string, role: PageRole, siteHostname: string): Promise<PageSnapshot> {
+  const first = await fetchAndParsePageOnce(url, role, siteHostname);
+  // One retry for transient failures (timeouts, dropped connections).
+  if (first.fetchError) return fetchAndParsePageOnce(url, role, siteHostname);
+  return first;
+}
+
+async function fetchAndParsePageOnce(url: string, role: PageRole, siteHostname: string): Promise<PageSnapshot> {
   const base: Omit<PageSnapshot, "httpStatus" | "fetchError"> = {
     url,
     role,
@@ -118,7 +143,8 @@ async function fetchAndParsePage(url: string, role: PageRole, siteHostname: stri
 
   try {
     const res = await fetchWithTimeout(url);
-    const html = await res.text();
+    const html = (await res.text()).slice(0, MAX_HTML_CHARS);
+    const finalUrl = res.url || url;
     const $ = cheerio.load(html);
 
     const scriptBytes = $("script")
@@ -153,8 +179,8 @@ async function fetchAndParsePage(url: string, role: PageRole, siteHostname: stri
         return;
       }
       try {
-        const abs = new URL(href, url);
-        if (abs.hostname === siteHostname) {
+        const abs = new URL(href, finalUrl);
+        if (stripWww(abs.hostname) === stripWww(siteHostname)) {
           internalLinks.push({ href: abs.toString(), text });
         } else {
           externalLinks.push({ href: abs.toString(), text });
@@ -177,6 +203,7 @@ async function fetchAndParsePage(url: string, role: PageRole, siteHostname: stri
 
     return {
       ...base,
+      url: finalUrl,
       httpStatus: res.status,
       title: $("title").first().text().trim() || null,
       metaDescription: $('meta[name="description"]').attr("content")?.trim() || null,
@@ -272,8 +299,8 @@ export async function buildSiteSnapshot(
     crawlWarnings.push(`robots.txt חוסם ${disallowed.length} מהעמודים שזוהו — הם לא נכללו בניתוח`);
   }
 
-  const otherPages = await Promise.all(
-    allowedCandidates.map((c) => fetchAndParsePage(c.url, c.role, hostname)),
+  const otherPages = await mapLimit(allowedCandidates, FETCH_CONCURRENCY, (c) =>
+    fetchAndParsePage(c.url, c.role, hostname),
   );
 
   const pages = [homePage, ...otherPages];
@@ -294,7 +321,7 @@ export async function buildSiteSnapshot(
 
   return {
     inputUrl,
-    finalUrl: homeUrl,
+    finalUrl: homePage.url,
     business,
     robotsTxt,
     sitemapXml,
