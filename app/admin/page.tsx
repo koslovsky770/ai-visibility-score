@@ -94,7 +94,7 @@ export default function AdminPage() {
           onChange={(e) => setForm({ ...form, password: e.target.value })}
           className="w-full rounded-lg border border-slate-300 px-4 py-2.5"
         />
-        <button className="rounded-xl bg-indigo-600 px-5 py-2.5 font-bold text-white hover:bg-indigo-700">
+        <button className="rounded-xl bg-teal-600 px-5 py-2.5 font-bold text-white hover:bg-teal-700">
           יצירת מנוי
         </button>
         {msg && <p className="text-sm font-medium text-rose-700">{msg}</p>}

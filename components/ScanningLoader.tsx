@@ -5,13 +5,13 @@ import { useEffect, useState } from "react";
 const STAGES = [
   "מתחברים לאתר…",
   "סורקים את דף הבית…",
-  "מאתרים עמודים מרכזיים (אודות, צור קשר, שירותים)…",
-  "בודקים מבנה, כותרות ונתונים מובנים…",
+  "מאתרים עד 100 עמודים באתר (אודות, צור קשר, שירותים, בלוג)…",
+  "בודקים מבנה, כותרות ונתונים מובנים בכל עמוד…",
   "מנתחים את התוכן לפי קריטריוני AI Visibility…",
-  "מחשבים ציון ומרכיבים את הדוח…",
+  "מחשבים ציון ומרכיבים את הדוח המלא…",
 ];
 
-const STAGE_INTERVAL_MS = 2700;
+const STAGE_INTERVAL_MS = 4500;
 
 export default function ScanningLoader() {
   const [stageIndex, setStageIndex] = useState(0);
@@ -23,54 +23,30 @@ export default function ScanningLoader() {
     return () => clearInterval(timer);
   }, []);
 
+  const progress = ((stageIndex + 1) / STAGES.length) * 100;
+
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-8 sm:p-10 text-center shadow-sm">
-      <div className="relative mx-auto h-28 w-28">
-        <span className="absolute inset-0 rounded-full border border-indigo-200" />
-        <span className="absolute inset-3 rounded-full border border-indigo-200 [animation:ping_2.4s_ease-out_infinite]" />
-        <span className="absolute inset-7 rounded-full border border-indigo-300 [animation:ping_2.4s_ease-out_infinite] [animation-delay:0.6s]" />
-        <div
-          className="absolute inset-0 animate-spin rounded-full [animation-duration:2.1s]"
-          style={{
-            background:
-              "conic-gradient(from 0deg, transparent 0deg, rgba(79,70,229,0.5) 70deg, transparent 110deg)",
-          }}
-        />
-        <div className="absolute inset-0 flex items-center justify-center">
-          <span className="h-3 w-3 rounded-full bg-indigo-600" />
-        </div>
+    <div className="px-2 py-10 text-center sm:py-16">
+      <div className="relative mx-auto flex h-40 w-40 items-center justify-center">
+        <span className="absolute inset-0 rounded-full border border-[#A7E3DA] [animation:ring-pulse_2.8s_ease-out_infinite]" />
+        <span className="absolute inset-0 rounded-full border border-[#A7E3DA] [animation:ring-pulse_2.8s_ease-out_infinite] [animation-delay:0.9s]" />
+        <span className="absolute inset-0 rounded-full border border-[#A7E3DA] [animation:ring-pulse_2.8s_ease-out_infinite] [animation-delay:1.8s]" />
+        <span className="brand-dot h-8 w-8" />
       </div>
 
-      <p className="mt-6 text-lg font-bold text-slate-800">סורקים ומנתחים את האתר…</p>
-      <p className="text-sm text-slate-400">זה יכול לקחת עד כדקה</p>
+      <p className="mt-10 text-3xl font-extrabold text-[#0B2B27] sm:text-4xl">ה-AI קורא את כל האתר שלכם</p>
 
-      <ul className="mx-auto mt-6 max-w-xs space-y-2.5">
-        {STAGES.map((stage, i) => {
-          const done = i < stageIndex;
-          const current = i === stageIndex;
-          return (
-            <li key={stage} className="flex items-center gap-2.5 text-sm">
-              {done ? (
-                <svg viewBox="0 0 20 20" fill="none" className="h-4 w-4 shrink-0 text-emerald-500">
-                  <circle cx="10" cy="10" r="9" fill="currentColor" opacity="0.15" />
-                  <path
-                    d="M6 10.5l2.5 2.5 5.5-6"
-                    stroke="currentColor"
-                    strokeWidth="1.8"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                </svg>
-              ) : current ? (
-                <span className="h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-indigo-200 border-t-indigo-600" />
-              ) : (
-                <span className="h-4 w-4 shrink-0 rounded-full border-2 border-slate-200" />
-              )}
-              <span className={done || current ? "text-slate-700" : "text-slate-300"}>{stage}</span>
-            </li>
-          );
-        })}
-      </ul>
+      <p key={stageIndex} className="stage-in mx-auto mt-5 min-h-[3.5rem] max-w-md text-lg text-slate-500 sm:text-xl">
+        {STAGES[stageIndex]}
+      </p>
+
+      <div className="mx-auto mt-8 h-1.5 w-full max-w-xs overflow-hidden rounded-full bg-[#DDEFEC]">
+        <div
+          className="h-full rounded-full bg-[linear-gradient(90deg,#0E9F8E_0%,#22C55E_100%)] transition-[width] duration-700 ease-out"
+          style={{ width: `${progress}%` }}
+        />
+      </div>
+      <p className="mt-3 text-sm text-slate-400">בדיקה מלאה יכולה לקחת עד כמה דקות. אפשר להשאיר את הדף פתוח.</p>
     </div>
   );
 }
