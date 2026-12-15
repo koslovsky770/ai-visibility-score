@@ -26,7 +26,7 @@ export default function ForgotPage() {
       {sent ? (
         <div className="space-y-4 rounded-2xl border border-emerald-200 bg-emerald-50 p-6 text-center text-emerald-900">
           <p>אם הפרטים נכונים, נשלח אליכם עכשיו מייל עם קישור לבחירת סיסמה חדשה. הקישור תקף לשעה. כדאי לבדוק גם בתיקיית הספאם.</p>
-          <a href="/login" className="font-medium text-indigo-600 hover:text-indigo-800">חזרה לכניסה</a>
+          <a href="/login" className="font-medium text-teal-600 hover:text-teal-800">חזרה לכניסה</a>
         </div>
       ) : (
         <form onSubmit={submit} className="space-y-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
@@ -43,12 +43,12 @@ export default function ForgotPage() {
           <button
             type="submit"
             disabled={busy}
-            className="w-full rounded-xl bg-indigo-600 py-3 font-bold text-white hover:bg-indigo-700 disabled:opacity-60"
+            className="w-full rounded-xl bg-teal-600 py-3 font-bold text-white hover:bg-teal-700 disabled:opacity-60"
           >
             {busy ? "שולחים..." : "שלחו לי קישור"}
           </button>
           <p className="text-center text-xs text-slate-400">
-            <a href="/login" className="text-indigo-600">חזרה לכניסה</a> · לעזרה: וואטסאפ 054-7261633
+            <a href="/login" className="text-teal-600">חזרה לכניסה</a> · לעזרה: וואטסאפ 054-7261633
           </p>
         </form>
       )}

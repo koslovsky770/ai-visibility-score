@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 :root {
-  --background: #f8fafc;
+  --background: #f6fbfa;
   --foreground: #0f172a;
 }
 
@@ -15,4 +15,41 @@ body {
   background: var(--background);
   color: var(--foreground);
   font-family: var(--font-heebo), Arial, Helvetica, sans-serif;
+}
+
+@keyframes brand-dot {
+  0%, 100% { background-color: #0e9f8e; box-shadow: 0 0 0 0 rgba(14, 159, 142, 0.35); }
+  33% { background-color: #22c55e; box-shadow: 0 0 0 6px rgba(34, 197, 94, 0); }
+  66% { background-color: #f59e0b; box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.35); }
+}
+.brand-dot {
+  display: inline-block;
+  border-radius: 9999px;
+  background-color: #0e9f8e;
+  animation: brand-dot 6s ease-in-out infinite;
+}
+@keyframes marquee-rtl {
+  from { transform: translateX(0); }
+  to { transform: translateX(50%); }
+}
+.marquee-track { animation: marquee-rtl 32s linear infinite; }
+@keyframes float-y {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-10px); }
+}
+.float-slow { animation: float-y 5s ease-in-out infinite; }
+.reveal { opacity: 0; transform: translateY(24px); transition: opacity 0.7s ease, transform 0.7s ease; }
+.reveal.is-visible { opacity: 1; transform: none; }
+@keyframes stage-in {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
+}
+.stage-in { animation: stage-in 0.5s ease both; }
+@keyframes ring-pulse {
+  0% { transform: scale(0.6); opacity: 0.55; }
+  100% { transform: scale(1.6); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .brand-dot, .marquee-track, .float-slow, .stage-in { animation: none; }
+  .reveal { opacity: 1; transform: none; transition: none; }
 }

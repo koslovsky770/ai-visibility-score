@@ -7,7 +7,7 @@ export default function WorkshopPlaceholder() {
         סדנת &quot;האם AI מכיר את העסק שלך?&quot;
       </h1>
       <p className="text-slate-500">העמוד הזה ייפתח בקרוב. תודה על ההתעניינות!</p>
-      <Link href="/" className="font-medium text-indigo-600 hover:text-indigo-800">
+      <Link href="/" className="font-medium text-[#0E9F8E] hover:text-[#0B7A6E]">
         חזרה לבדיקת האתר
       </Link>
     </main>

@@ -35,7 +35,7 @@ export default function ResetPage() {
       {done ? (
         <div className="space-y-4 rounded-2xl border border-emerald-200 bg-emerald-50 p-6 text-center text-emerald-900">
           <p>הסיסמה עודכנה בהצלחה.</p>
-          <a href="/login" className="font-bold text-indigo-600 hover:text-indigo-800">לכניסה</a>
+          <a href="/login" className="font-bold text-teal-600 hover:text-teal-800">לכניסה</a>
         </div>
       ) : (
         <form onSubmit={submit} className="space-y-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
@@ -49,9 +49,9 @@ export default function ResetPage() {
             <input dir="ltr" type="password" autoComplete="new-password" required value={password2}
               onChange={(e) => setPassword2(e.target.value)} className="w-full rounded-lg border border-slate-300 px-4 py-2.5" />
           </label>
-          {error && <p className="text-sm font-medium text-rose-700">{error} <a href="/forgot" className="text-indigo-600">בקשת קישור חדש</a></p>}
+          {error && <p className="text-sm font-medium text-rose-700">{error} <a href="/forgot" className="text-teal-600">בקשת קישור חדש</a></p>}
           <button type="submit" disabled={busy}
-            className="w-full rounded-xl bg-indigo-600 py-3 font-bold text-white hover:bg-indigo-700 disabled:opacity-60">
+            className="w-full rounded-xl bg-teal-600 py-3 font-bold text-white hover:bg-teal-700 disabled:opacity-60">
             {busy ? "שומרים..." : "שמירת סיסמה"}
           </button>
         </form>
