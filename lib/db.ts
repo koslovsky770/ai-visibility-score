@@ -33,6 +33,12 @@ async function applySchema(sql: Sql) {
     emailed BOOLEAN NOT NULL DEFAULT false,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
   )`;
+  await sql`CREATE TABLE IF NOT EXISTS login_attempts (
+    key TEXT PRIMARY KEY,
+    fails INTEGER NOT NULL DEFAULT 0,
+    locked_until TIMESTAMPTZ,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+  )`;
   await sql`CREATE INDEX IF NOT EXISTS user_reports_user_idx ON user_reports(user_id)`;
 }
 
