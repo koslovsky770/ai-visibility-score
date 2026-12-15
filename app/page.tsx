@@ -48,8 +48,26 @@ export default function Home() {
   const [view, setView] = useState<ViewState>({ status: "form" });
   const [form, setForm] = useState({ url: "", businessName: "", field: "", region: "" });
 
-  async function handleSubmit(e: React.FormEvent) {
+  function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    void runCheck();
+  }
+
+  // Re-check of the site currently shown in the report, with the same details.
+  function handleRecheck() {
+    const left = me ? Math.max(me.maxChecks - me.checksUsed, 0) : null;
+    if (left !== null && left <= 0) {
+      window.alert("ניצלתם את כל הבדיקות הכלולות במנוי.");
+      return;
+    }
+    const msg =
+      left !== null
+        ? `בדיקה חוזרת של האתר נספרת מתוך הבדיקות שלכם (נשארו ${left}). להתחיל בדיקה חוזרת?`
+        : "להתחיל בדיקה חוזרת של האתר?";
+    if (window.confirm(msg)) void runCheck();
+  }
+
+  async function runCheck() {
     setView({ status: "loading" });
     try {
       const res = await fetch("/api/analyze", {
@@ -180,6 +198,15 @@ export default function Home() {
 
       {view.status === "report" && (
         <div className="space-y-8">
+          <div className="text-left">
+            <button
+              type="button"
+              onClick={handleRecheck}
+              className="rounded-full bg-indigo-600 px-5 py-2 text-sm font-bold text-white transition hover:bg-indigo-700"
+            >
+              בדיקה חוזרת של האתר אחרי התיקונים
+            </button>
+          </div>
           <div
             className={`rounded-xl border p-4 text-sm ${view.emailed ? "border-emerald-200 bg-emerald-50 text-emerald-900" : "border-amber-200 bg-amber-50 text-amber-900"}`}
           >
