@@ -232,7 +232,7 @@ export default function Home() {
             {view.warnings && view.warnings.length > 1 && (
               <ul className="text-sm text-rose-600">
                 {view.warnings.slice(1).map((w, i) => (
-                  <li key={i}>{w}</li>
+                  <li key={i} className="break-words">{w}</li>
                 ))}
               </ul>
             )}
@@ -274,7 +274,7 @@ export default function Home() {
                 <p className="font-semibold">שימו לב:</p>
                 <ul className="mt-1 list-inside list-disc space-y-1">
                   {view.report.crawlWarnings.map((w, i) => (
-                    <li key={i}>{w}</li>
+                    <li key={i} className="break-words">{w}</li>
                   ))}
                 </ul>
               </div>

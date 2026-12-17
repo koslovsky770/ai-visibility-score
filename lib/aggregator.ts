@@ -6,6 +6,7 @@ import type {
   AnalysisReport,
   TopAction,
 } from "./types";
+import { isFailedPage } from "./crawler";
 import { CATEGORY_INFO, criteriaForTrack, type ResolvedTrack } from "./criteria";
 
 function statusEarnedRatio(status: CriterionResult["status"]): number {
@@ -95,6 +96,6 @@ export function aggregateReport(
     whatIsMissing,
     topActions,
     crawlWarnings: snapshot.crawlWarnings,
-    pagesAnalyzed: snapshot.pages.filter((p) => !p.fetchError).map((p) => ({ url: p.url, role: p.role })),
+    pagesAnalyzed: snapshot.pages.filter((p) => !isFailedPage(p)).map((p) => ({ url: p.url, role: p.role })),
   };
 }

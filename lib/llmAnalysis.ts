@@ -2,6 +2,8 @@ import Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import type { SiteSnapshot, CriterionResult, TopAction } from "./types";
+import { isFailedPage } from "./crawler";
+import { schemaNodes, typesOf } from "./schema";
 import { CATEGORY_INFO, criteriaForTrack, type ResolvedTrack } from "./criteria";
 
 // The homepage carries the most content (and mid-page sections such as step
@@ -39,8 +41,9 @@ function condenseSnapshotForPrompt(snapshot: SiteSnapshot) {
   return {
     business: snapshot.business,
     crawlWarnings: snapshot.crawlWarnings,
+    pagesThatFailedToLoad: snapshot.pages.filter(isFailedPage).map((p) => p.url),
     pages: snapshot.pages
-      .filter((p) => !p.fetchError)
+      .filter((p) => !isFailedPage(p))
       .map((p, idx) => ({
         url: p.url,
         role: p.role,
@@ -51,9 +54,7 @@ function condenseSnapshotForPrompt(snapshot: SiteSnapshot) {
         h3: p.h3.slice(0, 10),
         wordCount: p.wordCount,
         bodyTextExcerpt: p.bodyText.slice(0, p.role === "home" ? HOME_TEXT_CHARS : idx < FULL_READ_PAGES ? innerChars : 500),
-        schemaTypesFound: p.jsonLd
-          .map((b) => (b as Record<string, unknown>)?.["@type"])
-          .filter(Boolean),
+        schemaTypesFound: [...new Set(schemaNodes(p.jsonLd).flatMap(typesOf))],
       })),
   };
 }
@@ -77,7 +78,8 @@ const SYSTEM_PROMPT = `אתה מנתח מוכנות אתרים עסקיים למ
 12. כותרת (title) של כל פעולה חייבת להיות משפט שלם וברור שמתאר מה לעשות ואיפה, בשפה פשוטה של בעל עסק - למשל "הוסיפו אזור שאלות ותשובות בעמודי שיווק הפרויקטים והמגרשים". אסור שהכותרת תכיל ביטוי תמציתי או חצי משפט, ואסור שתסתור את ה-detail או תבקש משהו אחר ממנו.
 13. כשאתה ממליץ על שאלות ותשובות, הדוגמאות חייבות להתאים לנושא של אותו עמוד ולאופי השירות בו, ולא להעתיק שאלות מעמוד אחר. לדוגמה: שאלת "כמה עולה" מתאימה רק לשירות שיש לו מחיר או עמלה שאפשר לדבר עליהם, ולא תמיד לעמוד שיווק פרויקטים או מגרשים.
 14. סודיות ורגישות: לעולם אל תמליץ ואל תדרוש חשיפת פרטים שעסקים ולקוחות בדרך כלל לא מפרסמים - מחירים או סכומים שהושגו בעסקאות, משך זמן של עסקאות, הכנסות, שמות לקוחות שלא אישרו, או כל נתון כספי רגיש. בקריטריון "הוכחות לתוצאות" נתונים כמו מספר עסקאות או פרויקטים שבוצעו, שנות ניסיון, דירוג וכמות ביקורות, שמות נכסים או לקוחות שמופיעים, והמלצות - נחשבים הוכחה מספקת (ok). דרוש "תוצאות מדידות" רק כשהן נוגעות לנתונים שעסק רגיל מפרסם בדרך כלל, ואל תוריד סטטוס רק בגלל שחסרים נתונים רגישים.
-15. החזר תוצאה עבור כל אחד ואחד מהקריטריונים ברשימה שסופקה, בדיוק לפי המזהים (id) שניתנו — לא פחות ולא יותר.`;
+15. pagesThatFailedToLoad היא רשימת עמודים שקיימים באתר אבל לא נטענו בסריקה. אל תקבע "missing" על סמך היעדר התוכן שלהם ואל תמליץ ליצור אותם: אם ההכרעה תלויה בהם, החזר "not_checkable".
+16. החזר תוצאה עבור כל אחד ואחד מהקריטריונים ברשימה שסופקה, בדיוק לפי המזהים (id) שניתנו — לא פחות ולא יותר.`;
 
 export async function runLlmAnalysis(
   snapshot: SiteSnapshot,
@@ -120,12 +122,21 @@ export async function runLlmAnalysis(
     throw new Error("מודל השפה לא החזיר תשובה תקינה בפורמט הצפוי.");
   }
 
-  const criteriaResults: CriterionResult[] = parsed.criteria.map((c) => ({
-    id: c.id,
-    status: c.status,
-    explanation: c.explanation,
-    sourceType: "content_analysis" as const,
-  }));
+  // Safety net: a page that did not load is "not checked", never "missing".
+  const failedRoles = new Set(snapshot.pages.filter(isFailedPage).map((p) => p.role));
+  const dependsOnFailed = (id: string) =>
+    (["detailed_service_pages", "each_service_explained"].includes(id) && (failedRoles.has("service") || failedRoles.has("other"))) ||
+    (id === "about_page_meaningful" && failedRoles.has("about"));
+
+  const criteriaResults: CriterionResult[] = parsed.criteria.map((c) => {
+    const unchecked = c.status === "missing" && dependsOnFailed(c.id);
+    return {
+      id: c.id,
+      status: unchecked ? ("not_checkable" as const) : c.status,
+      explanation: unchecked ? "חלק מהעמודים לא נטענו בזמן הסריקה, ולכן הסעיף לא נבדק." : c.explanation,
+      sourceType: "content_analysis" as const,
+    };
+  });
 
   return { criteria: criteriaResults, topActions: parsed.topActions };
 }

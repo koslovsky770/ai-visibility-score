@@ -3,13 +3,30 @@ import type { SiteSnapshot, PageSnapshot, PageRole } from "./types";
 import { discoverCandidatePages, type DiscoveredLink } from "./pageDiscovery";
 
 const USER_AGENT = "AIVisibilityScoreBot/0.1 (+MVP site-readiness checker)";
-const FETCH_TIMEOUT_MS = 10_000;
+// Heavy, uncached pages can take well over 5 seconds.
+const FETCH_TIMEOUT_MS = 20_000;
+// Stop starting new pages after this long, leaving time for the analysis
+// within the 300s request limit.
+const CRAWL_BUDGET_MS = 170_000;
+const MAX_CHILD_SITEMAPS = 20;
 // Paid product: a deep scan of the whole site, not just a handful of pages.
 const MAX_PAGES = 100;
-const FETCH_CONCURRENCY = 6;
+const FETCH_CONCURRENCY = 4;
 const MAX_HTML_CHARS = 2_000_000;
 
 const stripWww = (h: string) => h.replace(/^www\./i, "");
+
+export function isFailedPage(p: PageSnapshot): boolean {
+  return !!p.fetchError || (p.httpStatus ?? 0) >= 400;
+}
+
+function decodeUrl(url: string): string {
+  try {
+    return decodeURI(url);
+  } catch {
+    return url;
+  }
+}
 
 async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
   const results: R[] = new Array(items.length);
@@ -89,31 +106,42 @@ async function fetchRobotsTxt(origin: string) {
   }
 }
 
+async function fetchSitemap(url: string): Promise<{ isIndex: boolean; locs: string[] } | null> {
+  try {
+    const res = await fetchWithTimeout(url, 15_000);
+    if (!res.ok) return null;
+    const $ = cheerio.load(await res.text(), { xmlMode: true });
+    const isIndex = $("sitemapindex").length > 0;
+    const locs = $(isIndex ? "sitemap > loc" : "url > loc")
+      .map((_, el) => $(el).text().trim())
+      .get()
+      .filter(Boolean);
+    return { isIndex, locs };
+  } catch {
+    return null;
+  }
+}
+
 async function fetchSitemapUrls(origin: string, declaredSitemaps: string[]) {
   const candidates = declaredSitemaps.length > 0 ? declaredSitemaps : [`${origin}/sitemap.xml`];
   for (const sitemapUrl of candidates) {
-    try {
-      const res = await fetchWithTimeout(sitemapUrl, 6000);
-      if (!res.ok) continue;
-      const raw = await res.text();
-      const $ = cheerio.load(raw, { xmlMode: true });
-      const urls: string[] = [];
-      $("loc").each((_, el) => {
-        const text = $(el).text().trim();
-        if (text) urls.push(text);
-      });
-      if (urls.length > 0) return { exists: true, urlCount: urls.length, urls };
-    } catch {
-      continue;
-    }
+    const sitemap = await fetchSitemap(sitemapUrl);
+    if (!sitemap) continue;
+    // A sitemap index only points at other sitemaps - count the pages inside them.
+    const urls = sitemap.isIndex
+      ? (await mapLimit(sitemap.locs.slice(0, MAX_CHILD_SITEMAPS), FETCH_CONCURRENCY, fetchSitemap)).flatMap(
+          (child) => (child && !child.isIndex ? child.locs : []),
+        )
+      : sitemap.locs;
+    if (urls.length > 0) return { exists: true, urlCount: urls.length, urls };
   }
   return { exists: false, urlCount: 0, urls: [] as string[] };
 }
 
 async function fetchAndParsePage(url: string, role: PageRole, siteHostname: string): Promise<PageSnapshot> {
   const first = await fetchAndParsePageOnce(url, role, siteHostname);
-  // One retry for transient failures (timeouts, dropped connections).
-  if (first.fetchError) return fetchAndParsePageOnce(url, role, siteHostname);
+  // One retry for transient failures (timeouts, dropped connections, busy server).
+  if (first.fetchError || first.httpStatus === 429 || (first.httpStatus ?? 0) >= 500) return fetchAndParsePageOnce(url, role, siteHostname);
   return first;
 }
 
@@ -259,6 +287,7 @@ export async function buildSiteSnapshot(
     };
   }
 
+  const startedAt = Date.now();
   const robotsTxt = await fetchRobotsTxt(origin);
   if (robotsTxt.disallowedAll) {
     crawlWarnings.push("robots.txt של האתר חוסם סריקה גורפת — הניתוח יתבסס על מידע חלקי בלבד");
@@ -299,12 +328,21 @@ export async function buildSiteSnapshot(
     crawlWarnings.push(`robots.txt חוסם ${disallowed.length} מהעמודים שזוהו — הם לא נכללו בניתוח`);
   }
 
-  const otherPages = await mapLimit(allowedCandidates, FETCH_CONCURRENCY, (c) =>
-    fetchAndParsePage(c.url, c.role, hostname),
-  );
+  let outOfTime = 0;
+  const fetched = await mapLimit(allowedCandidates, FETCH_CONCURRENCY, async (c) => {
+    if (Date.now() - startedAt > CRAWL_BUDGET_MS) {
+      outOfTime++;
+      return null;
+    }
+    return fetchAndParsePage(c.url, c.role, hostname);
+  });
+  const otherPages = fetched.filter((p): p is PageSnapshot => p !== null);
+  if (outOfTime > 0) {
+    crawlWarnings.push(`${outOfTime} עמודים לא נבדקו כי האתר נטען לאט ותם זמן הסריקה.`);
+  }
 
   const pages = [homePage, ...otherPages];
-  if (totalFound > pages.length) {
+  if (totalFound > pages.length && outOfTime === 0) {
     crawlWarnings.push(`נסרקו ${pages.length} עמודים מתוך ${totalFound} שזוהו באתר. העמודים החשובים נסרקו קודם, ולכן ייתכן שחלק מהפוסטים או מהעמודים המשניים לא נבדקו.`);
   }
 
@@ -317,9 +355,11 @@ export async function buildSiteSnapshot(
     );
   }
 
-  const fetchErrors = otherPages.filter((p) => p.fetchError).length;
-  if (fetchErrors > 0) {
-    crawlWarnings.push(`${fetchErrors} מתוך העמודים שזוהו לא נטענו בהצלחה ולא נכללו בניתוח המלא`);
+  const failed = otherPages.filter(isFailedPage);
+  if (failed.length > 0) {
+    const list = failed.slice(0, 15).map((p) => decodeUrl(p.url)).join(" , ");
+    const more = failed.length > 15 ? ` ועוד ${failed.length - 15}` : "";
+    crawlWarnings.push(`${failed.length} עמודים לא נטענו ולכן לא נבדקו: ${list}${more}`);
   }
 
   return {

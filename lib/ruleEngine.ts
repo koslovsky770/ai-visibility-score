@@ -1,7 +1,8 @@
 import type { SiteSnapshot, PageSnapshot, CriterionResult, CriterionStatus } from "./types";
 import { criteriaForTrack, type ResolvedTrack } from "./criteria";
+import { extractPhones, telLinkPhones, normalizePhone } from "./phones";
+import { schemaNodes, typesOf, isOrgNode, ORG_TYPES } from "./schema";
 
-const PHONE_RE = /(?:\+972[-\s]?|0)(?:[23489]|5[0-9]|7[0-9])[-\s]?\d{3}[-\s]?\d{4}/g;
 const EMAIL_RE = /[\w.+-]+@[\w-]+\.[\w.-]+/g;
 const KNOWN_PROFILE_HOSTS = [
   "facebook.com",
@@ -29,12 +30,13 @@ function ratioStatus(ratio: number): CriterionStatus {
   return "missing";
 }
 
-function extractPhones(text: string): string[] {
-  return [...text.matchAll(PHONE_RE)].map((m) => m[0].replace(/[-\s]/g, ""));
-}
-
 function extractEmails(text: string): string[] {
   return [...text.matchAll(EMAIL_RE)].map((m) => m[0].toLowerCase());
+}
+
+// Numbers shown to visitors: in the text or behind a tel: link.
+function sitePhones(pages: PageSnapshot[]): Set<string> {
+  return new Set([...extractPhones(allText(pages)), ...telLinkPhones(pages.flatMap((p) => p.contactHrefs))]);
 }
 
 function allText(pages: PageSnapshot[]): string {
@@ -44,7 +46,7 @@ function allText(pages: PageSnapshot[]): string {
 // ---- Category 1 ----
 function checkContactDetailsClear(pages: PageSnapshot[]): CriterionResult {
   const text = allText(pages);
-  const hasPhone = extractPhones(text).length > 0 || pages.some((p) => p.contactHrefs.some((h) => h.startsWith("tel:")));
+  const hasPhone = sitePhones(pages).size > 0;
   const hasEmail = extractEmails(text).length > 0 || pages.some((p) => p.contactHrefs.some((h) => h.startsWith("mailto:")));
   const hasContactPage = pages.some((p) => p.role === "contact");
   if ((hasPhone && hasEmail) || (hasContactPage && (hasPhone || hasEmail))) {
@@ -176,20 +178,14 @@ function checkCanonical(pages: PageSnapshot[]): CriterionResult {
 const RELEVANT_SCHEMA_TYPES = ["Organization", "LocalBusiness", "Service", "Article", "FAQPage", "BreadcrumbList", "Product"];
 
 function schemaTypesOf(block: unknown): string[] {
-  if (!block || typeof block !== "object") return [];
-  const obj = block as Record<string, unknown>;
-  const t = obj["@type"];
-  if (typeof t === "string") return [t];
-  if (Array.isArray(t)) return t.filter((x): x is string => typeof x === "string");
-  if (Array.isArray(obj["@graph"])) return (obj["@graph"] as unknown[]).flatMap(schemaTypesOf);
-  return [];
+  return schemaNodes(block).flatMap(typesOf);
 }
 
 function checkStructuredData(pages: PageSnapshot[]): CriterionResult {
   const allBlocks = pages.flatMap((p) => p.jsonLd);
   if (allBlocks.length === 0) return result("structured_data_relevant", "missing", "לא נמצא structured data (JSON-LD) באתר.");
   const types = allBlocks.flatMap(schemaTypesOf);
-  const relevantTypes = types.filter((t) => RELEVANT_SCHEMA_TYPES.includes(t));
+  const relevantTypes = types.filter((t) => RELEVANT_SCHEMA_TYPES.includes(t) || ORG_TYPES.includes(t));
   if (relevantTypes.length === 0) {
     return result("structured_data_relevant", "partial", `נמצא structured data אך מסוגים כלליים בלבד (${[...new Set(types)].join(", ") || "לא זוהה סוג"}) שאינם רלוונטיים במיוחד לעסק.`);
   }
@@ -198,14 +194,11 @@ function checkStructuredData(pages: PageSnapshot[]): CriterionResult {
 
 function checkLocalBusinessSchema(pages: PageSnapshot[]): CriterionResult {
   const allBlocks = pages.flatMap((p) => p.jsonLd);
-  const types = allBlocks.flatMap(schemaTypesOf);
-  const hasOrg = types.some((t) => ["Organization", "LocalBusiness"].includes(t));
-  if (!hasOrg) return result("local_business_schema", "missing", "לא נמצא סימון Schema מסוג Organization או LocalBusiness.");
-  const block = allBlocks.find((b) => schemaTypesOf(b).some((t) => ["Organization", "LocalBusiness"].includes(t))) as
-    | Record<string, unknown>
-    | undefined;
-  const hasName = !!block?.["name"];
-  const hasContact = !!block?.["telephone"] || !!block?.["address"];
+  // A site often describes the same business in several nodes, so check them all.
+  const orgs = schemaNodes(allBlocks).filter(isOrgNode);
+  if (orgs.length === 0) return result("local_business_schema", "missing", "לא נמצא סימון Schema מסוג Organization או LocalBusiness.");
+  const hasName = orgs.some((o) => !!o["name"]);
+  const hasContact = orgs.some((o) => !!o["telephone"] || !!o["address"]);
   if (hasName && hasContact) return result("local_business_schema", "ok", "נמצא Schema של Organization/LocalBusiness הכולל שם ופרטי קשר.");
   return result("local_business_schema", "partial", "נמצא Schema של Organization/LocalBusiness אך חסרים בו שדות מהותיים (שם/כתובת/טלפון).");
 }
@@ -218,19 +211,18 @@ function checkBreadcrumbs(pages: PageSnapshot[]): CriterionResult {
 }
 
 function checkNapSchemaConsistency(pages: PageSnapshot[]): CriterionResult {
-  const text = allText(pages);
-  const textPhones = new Set(extractPhones(text));
-  const allBlocks = pages.flatMap((p) => p.jsonLd);
+  const textPhones = sitePhones(pages);
   const schemaPhones = new Set(
-    allBlocks
-      .map((b) => (b as Record<string, unknown>)?.["telephone"])
+    schemaNodes(pages.flatMap((p) => p.jsonLd))
+      .flatMap((n) => [n["telephone"]].flat())
       .filter((v): v is string => typeof v === "string")
-      .map((v) => v.replace(/[-\s]/g, "")),
+      .map(normalizePhone)
+      .filter((v): v is string => v !== null),
   );
   if (schemaPhones.size === 0 || textPhones.size === 0) {
     return result("nap_schema_consistency", "not_checkable", "לא נמצא מספיק מידע (טלפון בטקסט ו/או בסכימה) כדי לבדוק עקביות.");
   }
-  const consistent = [...schemaPhones].some((sp) => [...textPhones].some((tp) => tp.includes(sp) || sp.includes(tp)));
+  const consistent = [...schemaPhones].some((p) => textPhones.has(p));
   return consistent
     ? result("nap_schema_consistency", "ok", "פרטי הטלפון בטקסט הגלוי תואמים לאלה שב-structured data.")
     : result("nap_schema_consistency", "partial", "נמצא אי-התאמה בין פרטי הטלפון בטקסט הגלוי לבין אלה שב-structured data.");
@@ -261,16 +253,13 @@ function checkLocalAddress(pages: PageSnapshot[]): CriterionResult {
   const text = allText(pages);
   const addressHint = /(רחוב|רח['׳]|שדרות|כתובת)\s+[֐-׿\s]{2,30}\d{1,4}/;
   const allBlocks = pages.flatMap((p) => p.jsonLd);
-  const schemaHasAddress = allBlocks.some((b) => !!(b as Record<string, unknown>)?.["address"]);
+  const schemaHasAddress = schemaNodes(allBlocks).some((n) => !!n["address"]);
   if (addressHint.test(text) || schemaHasAddress) return result("local_address", "ok", "נמצאה כתובת פיזית באתר (בטקסט ו/או ב-structured data).");
   return result("local_address", "missing", "לא נמצאה כתובת פיזית ברורה באתר.");
 }
 
 function checkLocalPhone(pages: PageSnapshot[]): CriterionResult {
-  const text = allText(pages);
-  const phones = new Set(extractPhones(text));
-  const hasTelLink = pages.some((p) => p.contactHrefs.some((h) => h.startsWith("tel:")));
-  if (phones.size > 0 || hasTelLink) return result("local_phone", "ok", "נמצא מספר טלפון באתר.");
+  if (sitePhones(pages).size > 0) return result("local_phone", "ok", "נמצא מספר טלפון באתר.");
   return result("local_phone", "missing", "לא נמצא מספר טלפון באתר.");
 }
 

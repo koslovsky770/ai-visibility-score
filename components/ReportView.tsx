@@ -14,7 +14,7 @@ export default function ReportView({ report }: { report: AnalysisReport }) {
           <p className="font-semibold">שימו לב:</p>
           <ul className="mt-1 list-inside list-disc space-y-1">
             {report.crawlWarnings.map((w, i) => (
-              <li key={i}>{w}</li>
+              <li key={i} className="break-words">{w}</li>
             ))}
           </ul>
         </div>
